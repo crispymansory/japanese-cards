@@ -10,21 +10,26 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Zen+Kaku+Gothic+New:wght@400;500&family=Yuji+Syuku&display=swap">
 <link rel="stylesheet" href="style.css"></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7M6 9.5V20h12V9.5M10 20v-5h4v5"/></symbol>
-<symbol id="i-stats" viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/></symbol>
 <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
-<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
 </defs></svg>
 <header class="top">
- <button id="homeBtn" class="brand" aria-label="Главная"><span class="seal">幽</span><span class="brand-t"><b>Заучивалка</b><small>日本語 ~ Genki · N5</small></span></button>
- <nav><button id="statsBtn" class="icon" aria-label="Статистика"><svg><use href="#i-stats"/></svg></button></nav>
+ <button id="homeBtn" class="brand" aria-label="Главная"><span class="seal">幽</span><span class="brand-t"><b>Заучивалка</b><small>日本語 ~ Genki 1–4 · N5</small></span></button>
 </header>
+<nav class="tabs" id="tabs">
+ <button data-tab="home"><span>札</span>Карточки</button>
+ <button data-tab="qsetup"><span>試</span>Большой тест</button>
+ <button data-tab="ref"><span>書</span>Справочник</button>
+ <button data-tab="stats"><span>進</span>Прогресс</button>
+</nav>
 <div class="brush"><i id="brushFill"></i></div>
 <main>
+<!-- ───── Карточки ───── -->
 <section id="home">
  <p class="eyebrow">今日の勉強 ~</p>
  <h2 class="title">Что учим сегодня?</h2>
- <div class="block"><h3>Уроки</h3><div id="lessons" class="chips"></div></div>
+ <div class="block"><h3>Источники <button id="allLessons" class="mini">выбрать все</button></h3><div id="lessons" class="chips"></div></div>
  <div class="block"><h3>Направление</h3><div id="dir" class="seg">
   <button data-v="jr">日 → Рус</button><button data-v="rj">Рус → 日</button><button data-v="mix">Вперемешку</button></div></div>
  <div class="block"><h3>Новых слов за сессию <span id="nNewVal" class="num"></span></h3><input id="nNew" type="range" min="0" max="50" step="5"></div>
@@ -51,8 +56,61 @@
  <div id="grade" hidden><button data-g="0" class="pill bad">Не помню</button><button data-g="1" class="pill mid">С трудом</button><button data-g="2" class="pill good">Помню</button></div>
 </section>
 <section id="done" hidden><div class="donebox"><span class="seal big">玄</span><h2 class="title">Сессия завершена</h2><p id="doneText"></p><button class="primary" id="againBtn">На главную</button></div></section>
-<section id="stats" hidden><p class="eyebrow">進歩</p><h2 class="title">Статистика</h2><div id="statTable"></div>
+
+<!-- ───── Большой тест: настройка ───── -->
+<section id="qsetup" hidden>
+ <p class="eyebrow">総復習 ~ всё пройденное</p>
+ <h2 class="title">Большой тест</h2>
+ <button id="mistakesBtn" class="mistakes" hidden><span class="seal sm">誤</span><span><b>Работа над ошибками</b><small id="mistakesN"></small></span><span class="arr">→</span></button>
+ <div class="block"><h3>Что включить <button id="allCats" class="mini">всё</button></h3><div id="cats" class="cats"></div></div>
+ <div class="block"><h3>Уроки и источники <button id="allQL" class="mini">все</button></h3><div id="qlessons" class="chips"></div></div>
+ <div class="block"><h3>Вопросов</h3><div id="qcount" class="seg four"><button data-n="15">15</button><button data-n="30">30</button><button data-n="50">50</button><button data-n="100">100</button></div></div>
+ <div class="block opts"><label class="toggle"><input type="checkbox" id="qtyped"><span class="sw"></span><span>Вопросы с вводом ответа<small>иногда нужно написать каной или ромадзи</small></span></label></div>
+ <p id="qsummary" class="summary"></p>
+ <button id="qstart" class="primary">Начать тест</button>
+</section>
+
+<!-- ───── Вопрос ───── -->
+<section id="quiz" hidden>
+ <div class="qtop"><button id="qquit" class="icon ring" aria-label="Выйти"><svg><use href="#i-x"/></svg></button><div id="qprog" class="meta"></div><div id="qscore" class="qscore"></div></div>
+ <div class="qcard" id="qcard">
+  <div class="qhead"><span id="qglyph" class="qglyph"></span><span id="qlabel"></span></div>
+  <div id="qprompt" class="qprompt"></div>
+  <div id="qsrc" class="qsrc"></div>
+ </div>
+ <div id="qopts" class="qopts"></div>
+ <div id="qtype" class="qtypebox" hidden><input id="qinput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="かな или romaji"><button id="qcheck" class="primary sm">Ответить</button></div>
+ <div id="qfeed" class="qfeed" hidden></div>
+ <button id="qnext" class="primary" hidden>Дальше</button>
+</section>
+
+<!-- ───── Результат ───── -->
+<section id="qresult" hidden>
+ <div class="rhead"><div class="rring" id="rring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="rt"/><circle cx="60" cy="60" r="52" class="rv" id="rarc"/></svg><div class="rnum"><b id="rpct"></b><small id="rfrac"></small></div></div>
+  <div><p class="eyebrow" id="rkanji"></p><h2 class="title" id="rtitle"></h2><p class="rsub" id="rsub"></p></div></div>
+ <div id="rcats" class="rcats"></div>
+ <div class="rbtns"><button id="rretry" class="primary">Повторить ошибки</button><button id="rnew" class="ghost">Новый тест</button></div>
+ <h3 class="rmh" id="rmh">Ошибки</h3>
+ <div id="rmist" class="rmist"></div>
+</section>
+
+<!-- ───── Справочник ───── -->
+<section id="ref" hidden>
+ <p class="eyebrow">参考 ~ всё в одном месте</p>
+ <h2 class="title">Справочник</h2>
+ <div id="rtabs" class="seg"><button data-r="grammar">Грамматика</button><button data-r="words">Слова</button><button data-r="verbs">Глаголы</button></div>
+ <div id="refGrammar" class="refpane"></div>
+ <div id="refWords" class="refpane" hidden>
+  <div class="search"><svg><use href="#i-search"/></svg><input id="wsearch" placeholder="Поиск: кана, ромадзи или по-русски" autocomplete="off"></div>
+  <div id="wsrc" class="chips sm"></div><div id="wlist" class="wlist"></div></div>
+ <div id="refVerbs" class="refpane" hidden></div>
+</section>
+
+<section id="stats" hidden><p class="eyebrow">進歩</p><h2 class="title">Прогресс</h2>
+ <div id="qhist" class="qhist"></div>
+ <h3 class="sth">Карточки</h3>
+ <div id="statTable"></div>
  <p class="legend"><i class="lg l"></i>выучено <i class="lg s"></i>изучаю <i class="lg n"></i>новые</p>
- <p class="hint">Выучено — интервал повторения 7 дней и больше.</p><button id="resetBtn" class="quiet danger">Сбросить прогресс</button></section>
+ <p class="hint">Выучено — интервал повторения 7 дней и больше.</p><button id="resetBtn" class="quiet danger">Сбросить прогресс карточек</button></section>
 </main>
-<script src="srs.js"></script><script src="app.js"></script></body></html>
+<script src="srs.js"></script><script src="quiz.js"></script><script src="app.js"></script></body></html>
