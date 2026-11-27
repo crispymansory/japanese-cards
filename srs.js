@@ -32,7 +32,7 @@ function variants(w){ // все приемлемые ответы
   const base=[];const split=x=>x.split(/[／\/]/);
   const strip=x=>x.replace(/[（(][^）)]*[）)]/g,'').replace(/[～〜]/g,'');
   const alt=x=>(x.match(/[（(]([^）)]*)[）)]/)||[])[1];
-  [w.jp,w.reading].forEach(f=>{if(!f)return;split(f).forEach(p=>{base.push(strip(p));const a=alt(p);if(a)base.push(a);});});
+  [w.jp,w.reading,w.kanji].forEach(f=>{if(!f)return;split(f).forEach(p=>{base.push(strip(p));const a=alt(p);if(a)base.push(a);});});
   const out=new Set();base.forEach(b=>{if(!b)return;out.add(norm(b));out.add(romaNorm(b));out.add(romaNorm(kanaToRomaji(norm(b))));});
   out.delete('');return out;}
 function checkAnswer(w,input){const v=variants(w);return v.has(norm(input))||v.has(romaNorm(input))||v.has(romaNorm(kanaToRomaji(norm(input))));}

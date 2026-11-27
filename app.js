@@ -42,7 +42,9 @@ function renderHome(){
   $$('#dir button').forEach(b=>b.classList.toggle('on',b.dataset.v===set.dir));
   $('#nNew').value=set.nNew;$('#nNewVal').textContent=set.nNew;$('#typeMode').checked=set.type;$('#autoSpeak').checked=set.auto;
   const ids=selIds(),now=Date.now(),due=ids.filter(i=>SRS.isDue(prog[i],now)).length,nw=ids.filter(i=>!prog[i]).length;
-  $('#summary').textContent=ids.length?`Слов: ${ids.length} · к повторению: ${due} · новых: ${nw} (сегодня возьмём до ${Math.min(nw,set.nNew)})`:'Выбери хотя бы один источник';}
+  const onlyK=set.lessons.length&&set.lessons.every(l=>l==='Кандзи');
+  const unit=onlyK?'Иероглифов':'Карточек';
+  $('#summary').textContent=ids.length?`${unit}: ${ids.length} · к повторению: ${due} · новых: ${nw} (сегодня возьмём до ${Math.min(nw,set.nNew)})`:'Выбери хотя бы один источник';}
 $('#lessons').onclick=e=>{const b=e.target.closest('button');if(!b)return;const l=b.dataset.l;set.lessons=set.lessons.includes(l)?set.lessons.filter(x=>x!==l):[...set.lessons,l];save();renderHome();};
 $('#allLessons').onclick=()=>{set.lessons=set.lessons.length===LESSONS.length?[LESSONS[0]]:LESSONS.slice();save();renderHome();};
 $('#dir').onclick=e=>{if(e.target.dataset.v){set.dir=e.target.dataset.v;save();renderHome();}};
@@ -56,14 +58,24 @@ function start(pr){practice=pr;const ids=selIds();
   if(!queue.length){alert(ids.length?'На сегодня всё повторено! Можно увеличить число новых слов или «Повторить всё».':'Выбери источник');return;}
   total=queue.length;doneCount=0;show('study');next();}
 $('#startBtn').onclick=()=>start(false);$('#practiceBtn').onclick=()=>start(true);
+function cardJp(w){
+  if(w.kind==='kanji')return `<div class="stack kface"><div class="jk">${esc(w.jp)}</div></div>`;
+  const rdg=(w.reading||'').replace(/／/g,' · ');const kana=/[ぁ-んァ-ヶ]/.test(rdg);
+  const ann=w.kanji&&!/[\u4e00-\u9fff]/.test(w.jp)?`<div class="kj-ann">${esc(w.kanji)}</div>`:'';
+  return `<div class="stack">${kana?`<div class="rd">${esc(rdg)}</div>`:''}<div class="jp">${esc(w.jp)}</div>${!kana&&rdg?`<div class="rom">${esc(rdg)}</div>`:''}${ann}</div>`;}
+function cardRu(w){return `<div class="ru">${esc(w.ru)}</div>`;}
+function cardKanjiBack(w){
+  const on=(w.on||[]).join(' · '),kun=(w.kun||[]).join(' · ');
+  const ex=(w.examples||[]).slice(0,3).map(e=>`<li><b>${esc(e.jp)}</b><i>${esc(e.reading)}</i><span>${esc(e.ru)}</span></li>`).join('');
+  return `<div class="kback"><div class="jk sm">${esc(w.jp)}</div><div class="kru">${esc(w.ru)}</div>
+    <div class="kyomi">${on?`<span><small>音</small>${esc(on)}</span>`:''}${kun?`<span><small>訓</small>${esc(kun)}</span>`:''}${!on&&!kun&&w.reading?`<span>${esc(w.reading.replace(/／/g,' · '))}</span>`:''}</div>
+    ${ex?`<ul class="kex">${ex}</ul>`:''}</div>`;}
 function next(){
   if(!queue.length){show('done');$('#doneText').textContent=`Пройдено карточек: ${doneCount}. 頑張って！`;$('#brushFill').style.width='100%';return;}
   cur=byId[queue[0]];curDir=set.dir==='mix'?(Math.random()<.5?'jr':'rj'):set.dir;flipped=false;
-  const rdg=(cur.reading||'').replace(/／/g,' · ');const kana=/[ぁ-んァ-ヶ]/.test(rdg);
-  const jpHtml=`<div class="stack">${kana?`<div class="rd">${rdg}</div>`:''}<div class="jp">${cur.jp}</div>${!kana&&rdg?`<div class="rom">${rdg}</div>`:''}</div>`;
-  const ruHtml=`<div class="ru">${cur.ru}</div>`;const vi=cur.verbInfo?`<div class="vi">${cur.verbInfo}</div>`:'';
+  const jpHtml=cardJp(cur),ruHtml=cardRu(cur),back=cur.kind==='kanji'?cardKanjiBack(cur):`<div class="stack">${curDir==='jr'?ruHtml:jpHtml}${cur.verbInfo?`<div class="vi">${cur.verbInfo}</div>`:''}</div>`;
   const c=$('#card');c.style.transition='none';c.classList.remove('flipped');void c.offsetWidth;c.style.transition='';
-  $('#front').innerHTML=curDir==='jr'?jpHtml:ruHtml;$('#back').innerHTML=`<div class="stack">${curDir==='jr'?ruHtml:jpHtml}${vi}</div>`;
+  $('#front').innerHTML=curDir==='jr'?jpHtml:ruHtml;$('#back').innerHTML=back;
   $('#brushFill').style.width=(doneCount/total*100)+'%';$('#grade').hidden=true;$('#verdict').textContent='';
   const typing=set.type&&curDir==='rj';$('#typeBox').hidden=!typing;$('#answer').value='';
   $('#hint').textContent=typing?'Введи ответ или нажми на карточку':'Нажми на карточку, чтобы перевернуть';
@@ -82,7 +94,8 @@ $('#grade').onclick=e=>{const g=e.target.dataset.g;if(g===undefined)return;const
 function speakText(t){if(!('speechSynthesis'in window))return;speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';u.rate=.85;
   const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.replace('_','-').startsWith('ja'));if(v)u.voice=v;speechSynthesis.speak(u);}
-function speak(){speakText(cur.jp.replace(/[～〜]/g,'').replace(/[／\/].*/,'').replace(/[（(].*?[）)]/g,'').replace(/＋.*/,''));}
+function speak(){if(cur.kind==='kanji'){const k=((cur.kun||[])[0]||(cur.on||[])[0]||cur.jp).replace(/[（(].*/,'');speakText(k);return;}
+  speakText(cur.jp.replace(/[～〜]/g,'').replace(/[／\/].*/,'').replace(/[（(].*?[）)]/g,'').replace(/＋.*/,''));}
 $('#speakBtn').onclick=e=>{e.stopPropagation();speak();};
 
 /* ───────── Большой тест ───────── */
@@ -162,8 +175,8 @@ $('#rnew').onclick=()=>show('qsetup');
 /* ───────── Справочник ───────── */
 let refTab='grammar',wsrc='all',openTopic=null;
 function renderRef(){$$('#rtabs button').forEach(b=>b.classList.toggle('on',b.dataset.r===refTab));
-  $('#refGrammar').hidden=refTab!=='grammar';$('#refWords').hidden=refTab!=='words';$('#refVerbs').hidden=refTab!=='verbs';
-  if(refTab==='grammar')renderGrammar();if(refTab==='words')renderWords();if(refTab==='verbs')renderVerbs();}
+  $('#refGrammar').hidden=refTab!=='grammar';$('#refWords').hidden=refTab!=='words';$('#refKanji').hidden=refTab!=='kanji';$('#refVerbs').hidden=refTab!=='verbs';
+  if(refTab==='grammar')renderGrammar();if(refTab==='words')renderWords();if(refTab==='kanji')renderKanji();if(refTab==='verbs')renderVerbs();}
 $('#rtabs').onclick=e=>{if(e.target.dataset.r){refTab=e.target.dataset.r;renderRef();}};
 function renderGrammar(){let h='',last='';
   DATA.grammar.forEach(t=>{if(t.lesson!==last){h+=`<div class="lh"><span>${t.lesson.replace('Урок ','第')}${t.lesson.startsWith('Урок')?'課':''}</span>${t.lesson}</div>`;last=t.lesson;}
@@ -177,16 +190,30 @@ $('#refGrammar').onclick=e=>{const tq=e.target.closest('[data-tq]');if(tq){const
   const ex=e.target.closest('.exj');if(ex){speakText(ex.textContent);return;}
   const a=e.target.closest('.gth');if(!a)return;const id=a.parentElement.dataset.t;openTopic=openTopic===id?null:id;renderGrammar();
   setTimeout(()=>{const el=document.querySelector(`[data-t="${id}"]`);if(el&&openTopic)el.scrollIntoView({block:'nearest',behavior:'smooth'});},30);};
-function renderWords(){const srcs=['all',...LESSONS];
-  $('#wsrc').innerHTML=srcs.map(s=>`<button data-s="${s}" class="${wsrc===s?'on':''}">${s==='all'?'Все':s}<em>${s==='all'?WORDS.length:countIn(s)}</em></button>`).join('');
+function renderWords(){const vocab=WORDS.filter(w=>w.kind!=='kanji');const srcs=['all',...LESSONS.filter(l=>l!=='Кандзи')];
+  const nAll=vocab.length,nIn=l=>vocab.filter(w=>inLessons(w,[l])).length;
+  if(wsrc==='Кандзи')wsrc='all';
+  $('#wsrc').innerHTML=srcs.map(s=>`<button data-s="${s}" class="${wsrc===s?'on':''}">${s==='all'?'Все':s}<em>${s==='all'?nAll:nIn(s)}</em></button>`).join('');
   const q=$('#wsearch').value.trim().toLowerCase();const qr=q?SRS.kanaToRomaji(q):'';
-  let ws=WORDS.filter(w=>wsrc==='all'||inLessons(w,[wsrc]));
-  if(q)ws=ws.filter(w=>{const k=QUIZ.kanaOf(w);return w.jp.includes(q)||k.includes(q)||w.ru.toLowerCase().includes(q)||SRS.kanaToRomaji(k).includes(qr)||(w.reading||'').toLowerCase().includes(q);});
-  $('#wlist').innerHTML=ws.length?ws.map(w=>{const kj=/[\u4e00-\u9fff]/.test(w.jp);const top=w.kind==='kanji'?w.reading.replace(/／/g,' · '):kj?w.reading:'';
-    return `<div class="wr" data-say="${esc(w.kind==='kanji'?'':(kj?w.reading:w.jp).replace(/[～〜（）()＋]|neg/g,''))}"><span class="wj">${top?`<small>${esc(top)}</small>`:''}<b>${esc(w.jp)}</b></span><span class="wru">${esc(w.ru)}</span><span class="wl">${esc(w.lesson)}${(w.also||[]).length?' · '+esc(w.also.join(', ')):''}</span></div>`;}).join(''):'<p class="hint">Ничего не нашлось</p>';}
+  let ws=vocab.filter(w=>wsrc==='all'||inLessons(w,[wsrc]));
+  if(q)ws=ws.filter(w=>{const k=QUIZ.kanaOf(w);return w.jp.includes(q)||k.includes(q)||w.ru.toLowerCase().includes(q)||SRS.kanaToRomaji(k).includes(qr)||(w.reading||'').toLowerCase().includes(q)||(w.kanji||'').includes(q);});
+  $('#wlist').innerHTML=ws.length?ws.map(w=>{const kj=/[\u4e00-\u9fff]/.test(w.jp);const top=kj?w.reading:'';
+    const glyph=kj?w.jp:(w.kanji||'');
+    return `<div class="wr" data-say="${esc((kj?w.reading:w.jp).replace(/[～〜（）()＋]|neg/g,''))}"><span class="wj">${top?`<small>${esc(top)}</small>`:''}<b>${esc(w.jp)}</b>${!kj&&glyph?`<i class="wkj">${esc(glyph)}</i>`:''}</span><span class="wru">${esc(w.ru)}</span><span class="wl">${esc(w.lesson)}${(w.also||[]).length?' · '+esc(w.also.join(', ')):''}</span></div>`;}).join(''):'<p class="hint">Ничего не нашлось</p>';}
+function renderKanji(){const ks=DATA.kanji||WORDS.filter(w=>w.kind==='kanji');
+  $('#kgrid').innerHTML=ks.map(k=>{
+    const on=(k.on||[]).join(' · '),kun=(k.kun||[]).join(' · ');
+    const ex=(k.examples||[]).map(e=>`<li><b>${esc(e.jp)}</b><i>${esc(e.reading)}</i><span>${esc(e.ru)}</span></li>`).join('');
+    return `<article class="kcard" data-say="${esc(((k.kun||[])[0]||(k.on||[])[0]||k.jp).replace(/[（(].*/,''))}">
+      <div class="kch">${esc(k.jp)}</div>
+      <div class="kmeta"><b>${esc(k.ru)}</b>
+        <div class="kyomi">${on?`<span><small>音</small>${esc(on)}</span>`:''}${kun?`<span><small>訓</small>${esc(kun)}</span>`:''}</div>
+      </div>
+      ${ex?`<ul class="kex">${ex}</ul>`:''}</article>`;}).join('');}
 $('#wsrc').onclick=e=>{const b=e.target.closest('button');if(!b)return;wsrc=b.dataset.s;renderWords();};
 $('#wsearch').oninput=()=>renderWords();
 $('#wlist').onclick=e=>{const r=e.target.closest('.wr');if(r&&r.dataset.say)speakText(r.dataset.say);};
+$('#kgrid').onclick=e=>{const r=e.target.closest('.kcard');if(r&&r.dataset.say)speakText(r.dataset.say);};
 function renderVerbs(){const G={1:['う','1 группа','последний слог «у» → «и» + ます'],2:['る','2 группа','убираем る + ます'],3:['来','3 группа','くる → きます, する → します']};
   $('#refVerbs').innerHTML=[1,2,3].map(g=>`<div class="vg"><div class="vgh"><span class="gg">${G[g][0]}</span><span><b>${G[g][1]}</b><small>${G[g][2]}</small></span></div>
   <div class="vtw"><table class="vt"><thead><tr><th>Словарная</th><th>ます</th><th>ません</th><th>ました</th><th>ませんでした</th></tr></thead><tbody>
@@ -197,7 +224,7 @@ function renderVerbs(){const G={1:['う','1 группа','последний с
 function renderStats(){const now=Date.now();let h='';
   LESSONS.forEach(l=>{const ws=WORDS.filter(w=>inLessons(w,[l])).map(id);const s=ws.map(i=>prog[i]).filter(Boolean);
     const n=ws.length,L=s.filter(p=>p.box>=4).length,S=s.length-L,D=s.filter(p=>SRS.isDue(p,now)).length,pc=x=>(x/n*100).toFixed(1)+'%';
-    h+=`<div class="srow"><div class="shead"><b>${l}</b><span>${D?`<em>${D}</em> к повторению · `:''}${n} слов</span></div>
+    h+=`<div class="srow"><div class="shead"><b>${l}</b><span>${D?`<em>${D}</em> к повторению · `:''}${n} ${l==='Кандзи'?'иероглифов':'слов'}</span></div>
     <div class="bar"><i class="l" style="width:${pc(L)}"></i><i class="s" style="width:${pc(S)}"></i></div>
     <div class="nums"><span><b>${L}</b>выучено</span><span><b>${S}</b>изучаю</span><span><b>${n-L-S}</b>новые</span></div></div>`;});
   $('#statTable').innerHTML=h;

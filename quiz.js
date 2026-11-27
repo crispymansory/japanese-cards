@@ -58,7 +58,7 @@ const CATS=[
  {id:'numbers',g:'数',name:'Числа и цены',d:'до 万, иены'},
  {id:'time',g:'時',name:'Время',d:'～じ ～ふん, はん'},
  {id:'dates',g:'暦',name:'Дни и месяцы',d:'ついたち, くがつ, らいしゅう'},
- {id:'kanji',g:'漢',name:'Кандзи',d:'一〜万, 円, 時'}];
+ {id:'kanji',g:'漢',name:'Кандзи',d:'一〜万, 円, 時, 目, 口'}];
 
 function makeMC(o){return Object.assign({kind:'mc'},o,{options:shuffle(uniq([o.answer,...o.wrong.filter(x=>x!==o.answer)]).slice(0,4))});}
 function fixOpts(q){ // гарантируем 4 варианта и правильный внутри
@@ -66,8 +66,13 @@ function fixOpts(q){ // гарантируем 4 варианта и прави�
 
 function kanaOf(w){const k=KJ.test(w.jp)?w.reading:w.jp;return k.replace(/[～〜（）()]/g,'').replace(/＋neg/,'').trim();}
 function wordHTML(w){ // кана крупно + кандзи мелко
-  const k=KJ.test(w.jp);if(w.kind==='kanji')return `<span class="jw"><b>${w.jp}</b></span>`;
-  return k?`<span class="jw"><b>${esc(w.reading||w.jp)}</b><i>${esc(w.jp)}</i></span>`:`<span class="jw"><b>${esc(w.jp)}</b></span>`;}
+  if(w.kind==='kanji')return `<span class="jw"><b>${esc(w.jp)}</b></span>`;
+  const k=KJ.test(w.jp);
+  if(k)return `<span class="jw"><b>${esc(w.reading||w.jp)}</b><i>${esc(w.jp)}</i></span>`;
+  if(w.kanji)return `<span class="jw"><b>${esc(w.jp)}</b><i>${esc(w.kanji)}</i></span>`;
+  return `<span class="jw"><b>${esc(w.jp)}</b></span>`;}
+function kanaList(xs){const o=[];(xs||[]).forEach(x=>{if(!x)return;o.push(x);o.push(x.replace(/[（(]/g,'').replace(/[）)]/g,''));o.push(x.replace(/[（(][^）)]*[）)]/g,''));});return [...new Set(o.filter(Boolean))];}
+function kanjiPool(DATA){return (DATA.kanji&&DATA.kanji.length)?DATA.kanji:DATA.words.filter(w=>w.kind==='kanji');}
 
 function build(DATA,opts){
   const sel=new Set(opts.lessons),typed=opts.typed;const qs={};
@@ -162,13 +167,27 @@ function build(DATA,opts){
       return makeMC({cat:'dates',jpOpts:true,label:'Как сказать дату?',prompt:`<div class="qru">${d} ${MRUg[i]}</div>`,answer:k,wrong:wr,src:'Дни и месяцы',explain:`Сначала месяц, потом число: ${k}`});}
     const pool=DATA.words.filter(w=>w.lesson==='Дни и месяцы'&&!w.kind||/曜日/.test(w.jp));const w=R(pool);const oth=shuffle(pool.filter(x=>x!==w)).slice(0,3);
     return makeMC({cat:'dates',label:'Что это значит?',prompt:wordHTML(w),answer:w.ru,wrong:oth.map(x=>x.ru),src:'Дни и месяцы',explain:`${wordHTML(w)} — ${esc(w.ru)}`});};
-  // кандзи
-  qs.kanji=()=>{const r=Math.random();
-    if(r<.3){const ks=DATA.words.filter(w=>w.kind==='kanji');const w=R(ks);const oth=shuffle(ks.filter(x=>x!==w)).slice(0,3);
-      return makeMC({cat:'kanji',label:'Что значит кандзи?',prompt:`<div class="qkan">${w.jp}</div>`,answer:w.ru,wrong:oth.map(x=>x.ru),src:'Кандзи · прописи урока 3',explain:`${w.jp} — ${w.ru}; чтения: ${w.reading}`});}
+  // кандзи: значение, чтения, выбор знака, числа прописью
+  qs.kanji=()=>{const ks=kanjiPool(DATA);const r=Math.random();const src='Кандзи · презентация урока 3';
+    const yomi=k=>[...(k.on||[]),...(k.kun||[])];
+    const explain=w=>`${w.jp} — ${esc(w.ru)}`+(w.on&&w.on.length?`; 音: ${w.on.join(' · ')}`:'')+(w.kun&&w.kun.length?`; 訓: ${w.kun.join(' · ')}`:'');
+    if(r<.22){const w=R(ks);const oth=shuffle(ks.filter(x=>x!==w)).slice(0,3);
+      return makeMC({cat:'kanji',label:'Что значит кандзи?',prompt:`<div class="qkan">${w.jp}</div>`,answer:w.ru,wrong:oth.map(x=>x.ru),src,explain:explain(w)});}
+    if(r<.36){const w=R(ks);const oth=shuffle(ks.filter(x=>x!==w)).slice(0,3);
+      return makeMC({cat:'kanji',jpOpts:true,label:'Какой иероглиф?',prompt:`<div class="qru">${esc(w.ru)}</div>`,answer:w.jp,wrong:oth.map(x=>x.jp),src,explain:explain(w)});}
+    if(r<.52){const withOn=ks.filter(k=>k.on&&k.on.length);const w=R(withOn);const ans=w.on.join(' · ');
+      const wr=uniq(shuffle(ks.filter(x=>x!==w&&x.on&&x.on.join(' · ')!==ans)).map(x=>x.on.join(' · ')).concat(ks.filter(x=>x.kun&&x.kun.length).map(x=>x.kun.join(' · ')))).filter(x=>x!==ans).slice(0,3);
+      if(typed&&Math.random()<.45){const acc=kanaList(w.on).map(x=>({jp:x,reading:''}));
+        return {kind:'type',cat:'kanji',label:'Напиши он-ёми (音読み)',prompt:`<div class="qkan">${w.jp}</div><div class="qsub">${esc(w.ru)}</div>`,answer:w.on[0],accept:acc,src,explain:explain(w)};}
+      return makeMC({cat:'kanji',jpOpts:true,label:'Он-ёми (音読み)?',prompt:`<div class="qkan">${w.jp}</div><div class="qsub">${esc(w.ru)}</div>`,answer:ans,wrong:wr,src,explain:explain(w)});}
+    if(r<.66){const withKun=ks.filter(k=>k.kun&&k.kun.length);const w=R(withKun);const ans=w.kun.join(' · ');
+      const wr=uniq(shuffle(ks.filter(x=>x!==w&&x.kun&&x.kun.join(' · ')!==ans)).map(x=>x.kun.join(' · ')).concat(ks.filter(x=>x.on&&x.on.length).map(x=>x.on.join(' · ')))).filter(x=>x!==ans).slice(0,3);
+      if(typed&&Math.random()<.45){const acc=kanaList(w.kun).map(x=>({jp:x,reading:''}));
+        return {kind:'type',cat:'kanji',label:'Напиши кун-ёми (訓読み)',prompt:`<div class="qkan">${w.jp}</div><div class="qsub">${esc(w.ru)}</div>`,answer:w.kun[0],accept:acc,src,explain:explain(w)};}
+      return makeMC({cat:'kanji',jpOpts:true,label:'Кун-ёми (訓読み)?',prompt:`<div class="qkan">${w.jp}</div><div class="qsub">${esc(w.ru)}</div>`,answer:ans,wrong:wr,src,explain:explain(w)});}
     const n=R([()=>1+Math.floor(Math.random()*99),()=>100*(1+Math.floor(Math.random()*99)),()=>R([650,1800,714000,123000,39000000,65000,3400,850,10000,20000,300,8000,94000]),()=>10000*(1+Math.floor(Math.random()*999))])();
     const kj=numKanji(n);const yen=Math.random()<.5;const near=uniq([n*10,Math.floor(n/10),n+R([1,10,100,1000]),n+R([2,20,200,2000]),Math.max(1,n-R([1,10,100]))]).filter(x=>x!==n&&x>0);
-    if(r<.75)return makeMC({cat:'kanji',label:'Сколько это?',prompt:`<div class="qkan sm">${kj}${yen?'円':''}</div><div class="qsub">${numKana(n)}${yen?'えん':''}</div>`,answer:(yen?'¥':'')+fmt(n),wrong:shuffle(near).slice(0,3).map(x=>(yen?'¥':'')+fmt(x)),src:'Кандзи · числа',explain:`${kj}${yen?'円':''} = ${fmt(n)}${yen?' иен':''} (${numKana(n)}${yen?'えん':''})`});
+    if(r<.84)return makeMC({cat:'kanji',label:'Сколько это?',prompt:`<div class="qkan sm">${kj}${yen?'円':''}</div><div class="qsub">${numKana(n)}${yen?'えん':''}</div>`,answer:(yen?'¥':'')+fmt(n),wrong:shuffle(near).slice(0,3).map(x=>(yen?'¥':'')+fmt(x)),src:'Кандзи · числа',explain:`${kj}${yen?'円':''} = ${fmt(n)}${yen?' иен':''} (${numKana(n)}${yen?'えん':''})`});
     return makeMC({cat:'kanji',label:'Запиши кандзи',prompt:`<div class="qnum">${yen?'¥':''}${fmt(n)}</div>`,answer:kj+(yen?'円':''),wrong:shuffle(near).slice(0,3).map(x=>numKanji(x)+(yen?'円':'')),src:'Кандзи · числа',explain:`${fmt(n)} = ${kj}${yen?'円':''}`});};
   return qs;}
 

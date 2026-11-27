@@ -2,6 +2,7 @@ import json,re,random,sys,os
 sys.path.insert(0,os.path.dirname(__file__))
 from words_new import *
 from verbs import VERBS
+from kanji import KANJI, WORD_KANJI
 import grammar
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 old=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'words_v1.json')))  # уроки 1–3 + часы (как было)
@@ -36,8 +37,11 @@ for k,j,r in rows(WEEK): add(j,k,r,'Дни и месяцы')
 for i,k in enumerate(DAYS,1): add(f'{i}日',k,f'{i}-е число','Дни и месяцы',kind='day')
 for i,k in enumerate(MONTHS): add(f'{KNUM[i]}月',k,MRU[i],'Дни и месяцы',kind='month')
 for k,j,r in rows(TIMEW): add(j or k, k if j else '', r, 'Дни и месяцы')
-for kj,on,kun,r in rows(KANJI):
-    words.append(dict(jp=kj,reading='／'.join(x.strip() for x in (on+(', '+kun if kun else '')).split(',')),ru=r,lesson='Кандзи',kind='kanji'))
+kanji=[]
+for k in KANJI:
+    reading='／'.join(k['on']+k['kun'])
+    words.append(dict(jp=k['jp'],reading=reading,ru=k['ru'],lesson='Кандзи',kind='kanji',on=k['on'],kun=k['kun'],examples=k['examples']))
+    kanji.append(k)
 for k,j,r,les in rows(PRES): add(j or k, k if j else '', r, 'Презентации')
 # verbs
 U2I=dict(zip('うくぐすつぬぶむる','いきぎしちにびみり'))
@@ -87,10 +91,15 @@ for t in grammar.T:
     for it in t['tr']:
         it['o']=distract(it['jp'],rng)
         if len(it['o'])<3: print('WARN few distractors',it)
+# кандзи-написание для слов, у которых в словарике только кана (jp не трогаем — id прогресса = lesson|jp)
+for w in words:
+    if w.get('kind')=='kanji' or KJ.search(w['jp']): continue
+    kj=WORD_KANJI.get(w['jp'])
+    if kj: w['kanji']=kj
 lessons=['Урок 1','Урок 2','Урок 3','Часы и минуты','Урок 4','Дни и месяцы','Кандзи','Презентации']
-out=dict(v=2,lessons=lessons,words=words,verbs=verbs,grammar=grammar.T)
+out=dict(v=3,lessons=lessons,words=words,verbs=verbs,grammar=grammar.T,kanji=kanji)
 json.dump(out,open(os.path.join(ROOT,'data.json'),'w'),ensure_ascii=False,separators=(',',':'))
 from collections import Counter
 print(len(words),Counter(w['lesson'] for w in words))
-print('verbs',len(verbs),'topics',len(grammar.T),'quiz',sum(len(t['quiz']) for t in grammar.T),'tr',sum(len(t['tr']) for t in grammar.T))
+print('verbs',len(verbs),'kanji',len(kanji),'with spelling',sum(1 for w in words if w.get('kanji')),'topics',len(grammar.T),'quiz',sum(len(t['quiz']) for t in grammar.T),'tr',sum(len(t['tr']) for t in grammar.T))
 print('dupes merged:',[(w['jp'],w['also']) for w in words if w.get('also')])
