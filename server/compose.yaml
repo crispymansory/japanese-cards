@@ -1,0 +1,27 @@
+# cards.yugen.school — карточки японского. Отдельный стек, ничего общего с сайтом yugen.
+name: japanese-cards
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    image: japanese-cards:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3300:3000"
+    environment:
+      DB_PATH: /data/cards.db
+    volumes:
+      - data:/data
+    mem_limit: 256m
+    cpus: 0.5
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "3"}
+volumes:
+  data:

@@ -1,0 +1,29 @@
+#!/bin/sh
+# Ежедневный бэкап базы cards.yugen.school (SQLite). Установлен как /usr/local/sbin/japanese-cards-backup
+# и запускается из /etc/cron.d/japanese-cards-backup (время сервера — UTC; 04:05, после бэкапов
+# yugen 03:45 и прочих ночных задач):
+#   5 4 * * * root /usr/local/sbin/japanese-cards-backup
+# Хранится в /opt/japanese-cards-backups (только root) две недели.
+#
+# Восстановление:
+#   cd /opt/japanese-cards/server && docker compose stop app
+#   gunzip -c /opt/japanese-cards-backups/cards-<дата>.db.gz > /tmp/cards.db
+#   docker compose run --rm --no-deps -T -v /tmp/cards.db:/restore.db:ro --entrypoint sh app \
+#     -c 'cp /restore.db /data/cards.db && rm -f /data/cards.db-wal /data/cards.db-shm'
+#   docker compose up -d && rm /tmp/cards.db
+set -eu
+DIR="${CARDS_BACKUP_DIR:-/opt/japanese-cards-backups}"
+COMPOSE="${CARDS_COMPOSE:-docker compose -f /opt/japanese-cards/server/compose.yaml}"
+mkdir -p "$DIR" && chmod 700 "$DIR"
+umask 077
+DAY="$(date +%F)"
+
+# VACUUM INTO даёт согласованную копию работающей базы; файл забираем через stdout контейнера.
+$COMPOSE exec -T app node backup.js /data/backup.db >/dev/null
+$COMPOSE exec -T app cat /data/backup.db | gzip > "$DIR/cards-$DAY.db.gz.tmp"
+$COMPOSE exec -T app rm -f /data/backup.db
+if [ ! -s "$DIR/cards-$DAY.db.gz.tmp" ]; then
+  echo "japanese-cards-backup: failed: empty dump" >&2; rm -f "$DIR/cards-$DAY.db.gz.tmp"; exit 1
+fi
+mv "$DIR/cards-$DAY.db.gz.tmp" "$DIR/cards-$DAY.db.gz"
+find "$DIR" -maxdepth 1 -name 'cards-*.db.gz' -mtime +13 -delete

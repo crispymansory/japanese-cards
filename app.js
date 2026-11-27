@@ -6,15 +6,31 @@ let qset=Object.assign({cats:null,lessons:null,count:30,typed:true},JSON.parse(l
 let mistakes=JSON.parse(localStorage.getItem(MKEY)||'[]'),history=JSON.parse(localStorage.getItem(HKEY)||'[]');
 let queue=[],cur=null,curDir='jr',flipped=false,practice=false,doneCount=0,total=0;
 const id=w=>w.lesson+'|'+w.jp;
-const save=()=>{localStorage.setItem(KEY,JSON.stringify(prog));localStorage.setItem(SKEY,JSON.stringify(set));localStorage.setItem(QKEY,JSON.stringify(qset));
-  localStorage.setItem(MKEY,JSON.stringify(mistakes.slice(-150)));localStorage.setItem(HKEY,JSON.stringify(history.slice(-30)));};
+const MEKEY='zauch-meta-v1';let meta=Object.assign({setAt:0,qsetAt:0,progResetAt:0,mistakesDone:{}},JSON.parse(localStorage.getItem(MEKEY)||'{}'));
+let lastSet=JSON.stringify(set),lastQset=JSON.stringify(qset);
+const persist=()=>{localStorage.setItem(KEY,JSON.stringify(prog));localStorage.setItem(SKEY,JSON.stringify(set));localStorage.setItem(QKEY,JSON.stringify(qset));
+  localStorage.setItem(MKEY,JSON.stringify(mistakes.slice(-150)));localStorage.setItem(HKEY,JSON.stringify(history.slice(-30)));localStorage.setItem(MEKEY,JSON.stringify(meta));};
+const save=()=>{const now=Date.now(),js=JSON.stringify(set),jq=JSON.stringify(qset);
+  if(js!==lastSet){meta.setAt=now;lastSet=js;}if(jq!==lastQset){meta.qsetAt=now;lastQset=jq;}
+  persist();if(window.Sync)Sync.changed();};
+// Состояние целиком — для синхронизации с аккаунтом (см. merge.js, sync.js)
+function getState(){return {v:1,prog,progResetAt:meta.progResetAt,set,setAt:meta.setAt,qset,qsetAt:meta.qsetAt,
+  mistakes:mistakes.slice(-150),mistakesDone:meta.mistakesDone,history:history.slice(-30)};}
+function applyState(st){
+  prog=st.prog||{};meta.progResetAt=st.progResetAt||0;meta.mistakesDone=st.mistakesDone||{};
+  if(st.set){set=Object.assign({lessons:[],dir:'jr',nNew:15,type:false,auto:false},st.set);meta.setAt=st.setAt||0;}
+  if(st.qset){qset=Object.assign({cats:null,lessons:null,count:30,typed:true},st.qset);meta.qsetAt=st.qsetAt||0;}
+  if(LESSONS.length){set.lessons=(set.lessons||[]).filter(l=>LESSONS.includes(l));if(!set.lessons.length)set.lessons=[LESSONS[0]];
+    if(qset.lessons)qset.lessons=qset.lessons.filter(l=>LESSONS.includes(l));}
+  mistakes=st.mistakes||[];history=st.history||[];lastSet=JSON.stringify(set);lastQset=JSON.stringify(qset);persist();
+  const sec=document.body.dataset.sec;if(DATA&&['home','stats','qsetup','account'].includes(sec))show(sec,true);}
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-const SECTIONS=['home','study','done','stats','qsetup','quiz','qresult','ref'];
-const TABOF={home:'home',study:'home',done:'home',stats:'stats',qsetup:'qsetup',quiz:'qsetup',qresult:'qsetup',ref:'ref'};
-function show(sec){if(!['study','done','quiz'].includes(sec))$('#brushFill').style.width='0';SECTIONS.forEach(s=>$('#'+s).hidden=s!==sec);
+const SECTIONS=['home','study','done','stats','qsetup','quiz','qresult','ref','account'];
+const TABOF={home:'home',study:'home',done:'home',stats:'stats',qsetup:'qsetup',quiz:'qsetup',qresult:'qsetup',ref:'ref',account:'account'};
+function show(sec,keepScroll){if(!['study','done','quiz'].includes(sec))$('#brushFill').style.width='0';SECTIONS.forEach(s=>$('#'+s).hidden=s!==sec);
   $$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===TABOF[sec]));document.body.dataset.sec=sec;
-  if(sec==='home')renderHome();if(sec==='stats')renderStats();if(sec==='qsetup')renderQSetup();if(sec==='ref')renderRef();window.scrollTo(0,0);}
+  if(sec==='home')renderHome();if(sec==='stats')renderStats();if(sec==='qsetup')renderQSetup();if(sec==='ref')renderRef();if(sec==='account'&&window.Sync)Sync.render();if(!keepScroll)window.scrollTo(0,0);}
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(document.body.dataset.sec==='quiz'&&!confirm('Выйти из теста? Прогресс этого теста пропадёт.'))return;show(b.dataset.tab);};
 const inLessons=(w,ls)=>ls.includes(w.lesson)||(w.also||[]).some(l=>ls.includes(l));
 const countIn=l=>WORDS.filter(w=>inLessons(w,[l])).length;
@@ -110,7 +126,8 @@ function answer(ok,given){const q=Q.list[Q.i];Q.answered=true;Q.res.push({q,ok,g
   const ans=q.kind==='type'?q.answer:q.answer;
   $('#qfeed').hidden=false;$('#qfeed').className='qfeed '+(ok?'ok':'no');
   $('#qfeed').innerHTML=`<div class="fv">${ok?'<span class="seal sm ok">正</span> Верно':'<span class="seal sm no">誤</span> Неверно'}</div>${ok?'':`<div class="fa">Правильно: <b>${fmtOpt(ans)}</b>${q.kind==='type'&&given?`<span class="fg">ты написал: ${esc(given)}</span>`:''}</div>`}${q.explain?`<div class="fx">${q.explain}</div>`:''}`;
-  if(ok)mistakes=mistakes.filter(m=>!(m.prompt===q.prompt&&m.answer===q.answer));else if(!mistakes.some(m=>m.prompt===q.prompt&&m.answer===q.answer))mistakes.push(q);save();
+  const mk=MERGE.mkey(q);if(ok){if(mistakes.some(m=>MERGE.mkey(m)===mk))meta.mistakesDone[mk]=Date.now();mistakes=mistakes.filter(m=>MERGE.mkey(m)!==mk);}
+  else{const ex=mistakes.find(m=>MERGE.mkey(m)===mk);if(ex)ex.at=Date.now();else mistakes.push(Object.assign({},q,{at:Date.now()}));}save();
   $('#qnext').hidden=false;$('#qnext').textContent=Q.i+1<Q.list.length?'Дальше':'Результаты';
   const jp=(q.kind==='type'?q.answer:(q.jpOpts?q.answer:''));if(jp&&ok)speakSoft(jp);
   setTimeout(()=>$('#qnext').scrollIntoView({block:'nearest',behavior:'smooth'}),60);}
@@ -185,11 +202,12 @@ function renderStats(){const now=Date.now();let h='';
     <div class="nums"><span><b>${L}</b>выучено</span><span><b>${S}</b>изучаю</span><span><b>${n-L-S}</b>новые</span></div></div>`;});
   $('#statTable').innerHTML=h;
   const hs=history.slice(-12);$('#qhist').innerHTML=hs.length?`<h3 class="sth">Тесты</h3><div class="hbars">${hs.map(x=>{const p=Math.round(x.ok/x.n*100);return `<div class="hb" title="${x.title}"><i style="height:${Math.max(4,p)}%"></i><span>${p}</span></div>`;}).join('')}</div><p class="hint">Последние ${hs.length} тестов, % верных. Ошибок в копилке: ${mistakes.length}.</p>`:'';}
-$('#resetBtn').onclick=()=>{if(confirm('Точно сбросить прогресс карточек?')){prog={};save();renderStats();}};
+$('#resetBtn').onclick=()=>{if(confirm('Точно сбросить прогресс карточек?')){prog={};meta.progResetAt=Date.now();save();renderStats();}};
 $('#homeBtn').onclick=()=>{if(document.body.dataset.sec==='quiz'&&!confirm('Выйти из теста?'))return;show('home');};$('#againBtn').onclick=()=>show('home');
+$('#acctBtn').onclick=()=>{if(['quiz','study'].includes(document.body.dataset.sec)&&!confirm('Прервать и открыть аккаунт?'))return;show('account');};
 
 fetch('data.json').then(r=>r.json()).then(d=>{DATA=d;WORDS=d.words;LESSONS=d.lessons;
   WORDS.forEach(w=>byId[id(w)]=w);if(!set.lessons.length)set.lessons=[LESSONS[0]];
   set.lessons=set.lessons.filter(l=>LESSONS.includes(l));if(qset.lessons)qset.lessons=qset.lessons.filter(l=>LESSONS.includes(l));
-  const h=location.hash.slice(1);show(SECTIONS.includes(h)&&!['study','done','quiz','qresult'].includes(h)?h:'home');});
+  if(window.Sync)Sync.boot();const h=location.hash.slice(1);show(SECTIONS.includes(h)&&!['study','done','quiz','qresult'].includes(h)?h:'home');});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
